@@ -1,46 +1,43 @@
-# GRC Platform 🛡️
+# GRC Platform
 
-A modern, full-stack **Governance, Risk, and Compliance (GRC)** platform built to help organizations map their digital assets, identify security risks, implement protective controls, and track regulatory compliance. 
+A web app that keeps assets, risks, controls and compliance in one place, and shows how they connect. It is built for small teams that find enterprise GRC tools too complex and expensive.
 
-This was my final year project at the Arab Open University (2026), designed for startups that find enterprise GRC tools too complex and expensive.
+This was my final year project at the Arab Open University (2026).
 
-Built with a premium, responsive Single Page Application (SPA) frontend and a robust Node.js backend.
+![Dashboard with risks by severity, controls by status and compliance status](https://github.com/user-attachments/assets/8f2a69a0-ae0b-4bd7-a865-78f2bfe17cf2)
 
-## ✨ Core Features
+## What it does
 
-- **📊 Comprehensive Dashboard** — Real-time overview of your security posture, risk distribution, and compliance status.
-- **🔐 Role-Based Access Control (RBAC)** — Secure, granular access with distinct permissions for `Admin` and `Analyst` roles.
-- **🗄️ Asset & Risk Management** — Track infrastructure, map vulnerabilities, and assign risk levels (Critical, High, Medium, Low).
-- **🛡️ Controls & Compliance mapping** — Implement security controls (e.g., MFA, WAF, Encryption) and map them directly to regulatory frameworks like **GDPR, ISO 27001, SOC 2, and PCI DSS**.
-- **🛠️ Admin Control Panel** — Dedicated administration interface for managing users, securely reviewing password change requests, and auditing archived records.
+- **Assets:** keep an inventory and classify each asset.
+- **Risks:** record each risk with a severity and a status, and link it to the assets it affects and the controls that reduce it.
+- **Controls:** track whether each control is implemented, planned or not implemented.
+- **Compliance:** map controls to ISO 27001, PCI DSS, SOC 2 and GDPR, and follow the status of each requirement.
+- **Dashboard:** see the overall position at a glance.
+- **Access:** separate permissions for Admin and Analyst, with an admin panel for users, password change requests and archived records.
 
-## 🛠️ Technology Stack
+## A risk, linked to its assets and controls
 
-- **Backend:** Node.js, Express.js
-- **Database:** PostgreSQL
-- **ORM:** Prisma 7
-- **Frontend:** Vanilla HTML/CSS/JS (SPA Architecture)
-- **Authentication:** Express Sessions & Bcrypt
-- **Styling:** Custom Vanilla CSS (Dark-mode focused, glassmorphism design)
+![A ransomware risk with its affected assets and mitigating controls](https://github.com/user-attachments/assets/6de53e55-e096-4e35-948c-dde6eb1a6a66)
 
-## 🚀 Getting Started
+## Built with
 
-If you're running this project locally, please refer to the detailed guide below:
+| Part | Technology |
+|---|---|
+| Backend | Node.js, Express |
+| Database | PostgreSQL, Prisma |
+| Frontend | HTML, CSS and JavaScript, as a single-page app |
+| Login | Express sessions, passwords hashed with bcrypt |
 
-👉 **[View the Running Guide (RUNNING_GUIDE.md)](RUNNING_GUIDE.md)**
+## Run it
 
-It includes:
-- Prerequisites and Database setup
-- Step-by-step installation instructions
-- Default login credentials for testing
-- Explanations of the included `.bat` automation scripts (`run.bat`, `stop.bat`, `reset-db.bat`)
+You need Node.js 18 or later and PostgreSQL.
 
-## 📸 Project Screenshots
+```bash
+npm install
+npm run db:push
+npm run db:generate
+npm run seed
+npm run dev
+```
 
-<img width="1920" height="1080" alt="Screenshot 2026-05-13 193106" src="https://github.com/user-attachments/assets/aa3ae0ba-4f3a-40e0-892f-0a86eaa36e3a" />
-
-<img width="1920" height="1080" alt="Screenshot 2026-05-12 201023" src="https://github.com/user-attachments/assets/8f2a69a0-ae0b-4bd7-a865-78f2bfe17cf2" />
-
-<img width="1920" height="1080" alt="Screenshot 2026-05-12 201527" src="https://github.com/user-attachments/assets/6de53e55-e096-4e35-948c-dde6eb1a6a66" />
-
-
+Set `DATABASE_URL` in a `.env` file first. Then open http://localhost:3000. The [running guide](RUNNING_GUIDE.md) has the full steps and the test accounts.
