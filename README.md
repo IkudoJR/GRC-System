@@ -1,8 +1,10 @@
 # GRC Platform
 
+[![Tests](https://github.com/IkudoJR/GRC-System/actions/workflows/tests.yml/badge.svg)](https://github.com/IkudoJR/GRC-System/actions/workflows/tests.yml)
+
 A web app that connects **assets → risks → controls → requirements**, so you can answer questions like "which ISO 27001 requirements depend on this control?" or "what is still open for our biggest risk?".
 
-It started as my final year project at the Arab Open University (2026). Version 2 adds a real risk assessment method, framework mapping and stronger security.
+It started as my final year project at the Arab Open University (2026). [Version 2](CHANGELOG.md) adds a real risk assessment method, framework mapping and stronger security.
 
 ![Dashboard with the risk matrix, the top risks and compliance by framework](docs/dashboard.png)
 
@@ -13,6 +15,8 @@ It started as my final year project at the Arab Open University (2026). Version 
 - **Controls.** Each control is implemented, planned or not implemented, and linked to the risks it reduces.
 - **Compliance.** Requirements from ISO/IEC 27001:2022, SOC 2, GDPR and PCI DSS, linked to the controls that support them.
 - **Checks.** The app warns when a rating has no support. Example: the residual risk is lower, but no linked control is implemented.
+- **Dashboard.** Shows the matrix, the top risks, overdue treatments and compliance by framework. The register can be exported as CSV.
+- **Access.** Each user has separate permissions to create, read, update and delete each kind of record.
 - **History.** Each change and deletion keeps the old version, with who did it and when. An administrator can restore it.
 
 | A risk before and after its controls | The register |
