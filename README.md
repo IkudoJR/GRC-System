@@ -62,7 +62,7 @@ You need Node.js 22 or later.
 ```bash
 npm install
 cp .env.example .env      # then add a SESSION_SECRET
-npm run db:start          # local database, or use your own PostgreSQL
+npm run db:start          # local database. Leave it open and use a second window
 npm run db:push
 npm run db:generate
 npm run seed              # shows the two passwords once

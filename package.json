@@ -11,7 +11,8 @@
     "start": "node src/server.js",
     "test": "node --test",
     "seed": "node prisma/seed.js",
-    "db:start": "prisma dev --name grc --port 51240 --db-port 51241 --shadow-db-port 51242 -d",
+    "db:start": "prisma dev --name grc --db-port 51241 --shadow-db-port 51242",
+    "db:wait": "node scripts/wait-for-db.js",
     "db:push": "prisma db push",
     "db:generate": "prisma generate"
   },

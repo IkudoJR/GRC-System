@@ -11,6 +11,8 @@ if /i not "%CONFIRM%"=="YES" (
   pause
   exit /b 0
 )
+start "GRC database" /min cmd /c npm run db:start
+call npm run db:wait
 call npm run db:push
 call npm run seed -- --yes
 pause

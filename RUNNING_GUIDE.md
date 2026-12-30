@@ -22,7 +22,7 @@ You need [Node.js](https://nodejs.org) 22 or later. Run these commands in the pr
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 
-3. **Start the database.** This runs a small local PostgreSQL:
+3. **Start the database.** This runs a small local PostgreSQL. Leave its window open and use a second window for the next steps:
 
    ```powershell
    npm run db:start
