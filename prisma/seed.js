@@ -7,16 +7,16 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const prisma = require('../src/lib/db');
 const { withRatings, validateRisk } = require('../src/lib/riskRules');
-const { checkPassword } = require('../src/lib/passwordPolicy');
 const demo = require('./demo-data');
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Uses the password from .env if there is one. Otherwise it makes a random one. */
+/**
+ * Uses the password from .env if there is one. Otherwise it makes a random one.
+ * A password from .env is used as it is, so a short one is possible for a local demo.
+ */
 function passwordFor(name) {
-  const password = process.env[`SEED_${name.toUpperCase()}_PASSWORD`] || crypto.randomBytes(12).toString('base64url');
-  checkPassword(password);
-  return password;
+  return process.env[`SEED_${name.toUpperCase()}_PASSWORD`] || crypto.randomBytes(12).toString('base64url');
 }
 
 async function createUsers() {
