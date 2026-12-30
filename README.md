@@ -2,6 +2,8 @@
 
 A modern, full-stack **Governance, Risk, and Compliance (GRC)** platform built to help organizations map their digital assets, identify security risks, implement protective controls, and track regulatory compliance. 
 
+This was my final year project at the Arab Open University (2026), designed for startups that find enterprise GRC tools too complex and expensive.
+
 Built with a premium, responsive Single Page Application (SPA) frontend and a robust Node.js backend.
 
 ## ✨ Core Features
