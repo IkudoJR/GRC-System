@@ -1,5 +1,8 @@
 const prisma = require('../lib/db');
 const bcrypt = require('bcryptjs');
+const { checkPassword } = require('../lib/passwordPolicy');
+
+const ROLES = ['ADMIN', 'USER'];
 
 class UserService {
   async findAll() {
@@ -22,6 +25,9 @@ class UserService {
 
   async create(data) {
     const { username, password, role } = data;
+    if (!username || !username.trim()) throw new Error('Username is required');
+    checkPassword(password);
+    if (role && !ROLES.includes(role)) throw new Error('Choose a valid role');
 
     const existing = await prisma.user.findUnique({ where: { username } });
     if (existing) throw new Error('Username already exists');
@@ -52,8 +58,10 @@ class UserService {
   async update(id, data) {
     const updateData = {};
     if (data.username) updateData.username = data.username;
+    if (data.role && !ROLES.includes(data.role)) throw new Error('Choose a valid role');
     if (data.role) updateData.role = data.role;
     if (data.password) {
+      checkPassword(data.password);
       updateData.password = await bcrypt.hash(data.password, 12);
     }
 

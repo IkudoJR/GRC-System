@@ -77,7 +77,7 @@ const App = {
       </div>
       <div class="form-group">
         <label>New Password</label>
-        <input type="password" id="cp-new" placeholder="At least 6 characters" autocomplete="new-password">
+        <input type="password" id="cp-new" placeholder="At least 12 characters" autocomplete="new-password">
       </div>
       <div class="form-group">
         <label>Confirm New Password</label>
@@ -103,8 +103,8 @@ const App = {
     if (newPassword !== confirm) {
       errEl.textContent = 'New passwords do not match.'; errEl.style.display = 'block'; return;
     }
-    if (newPassword.length < 6) {
-      errEl.textContent = 'New password must be at least 6 characters.'; errEl.style.display = 'block'; return;
+    if (newPassword.length < 12) {
+      errEl.textContent = 'New password must be at least 12 characters.'; errEl.style.display = 'block'; return;
     }
 
     try {

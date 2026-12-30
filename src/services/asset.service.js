@@ -1,4 +1,9 @@
 const prisma = require('../lib/db');
+const pick = require('../lib/pick');
+
+const FIELDS = ['name', 'description', 'classification', 'status'];
+const readInput = (data, isAdmin) => pick(data, isAdmin ? [...FIELDS, 'isHidden'] : FIELDS);
+const visible = (relation, isAdmin) => (isAdmin ? {} : { where: { [relation]: { isHidden: false } } });
 
 class AssetService {
   async findAll(search = '', isAdmin = false) {
@@ -17,10 +22,12 @@ class AssetService {
       where,
       include: {
         risks: {
+          ...visible('risk', isAdmin),
           include: {
             risk: {
               include: {
                 controls: {
+                  ...visible('control', isAdmin),
                   include: {
                     control: true
                   }
@@ -39,14 +46,17 @@ class AssetService {
       where: { id: parseInt(id) },
       include: {
         risks: {
+          ...visible('risk', isAdmin),
           include: {
             risk: {
               include: {
                 controls: {
+                  ...visible('control', isAdmin),
                   include: {
                     control: {
                       include: {
                         compliances: {
+                          ...visible('compliance', isAdmin),
                           include: {
                             compliance: true
                           }
@@ -66,11 +76,12 @@ class AssetService {
     return asset;
   }
 
-  async create(data) {
+  async create(data, { isAdmin = false } = {}) {
     if (!data.name || !data.name.trim() || !data.description || !data.description.trim()) {
       throw new Error('Name and description are required');
     }
-    const { riskIds, ...assetData } = data;
+    const { riskIds } = data;
+    const assetData = readInput(data, isAdmin);
     return prisma.asset.create({
       data: {
         ...assetData,
@@ -82,18 +93,19 @@ class AssetService {
     });
   }
 
-  async update(id, data, username = 'System') {
+  async update(id, data, { username = 'System', isAdmin = false } = {}) {
     if (data.name !== undefined && (!data.name || !data.name.trim())) throw new Error('Name cannot be empty');
     if (data.description !== undefined && (!data.description || !data.description.trim())) throw new Error('Description cannot be empty');
     
-    const existing = await this.findById(id, true);
-    await prisma.archive.create({ data: { entityType: 'ASSET', action: 'UPDATE', entityId: existing.id, entityName: existing.name, changedBy: username, originalData: existing } });
-    const { riskIds, ...assetData } = data;
+    const existing = await this.findById(id, isAdmin);
+    const { riskIds } = data;
+    const assetData = readInput(data, isAdmin);
 
     // Update asset and relations in a transaction
     return prisma.$transaction(async (tx) => {
+      await tx.archive.create({ data: { entityType: 'ASSET', action: 'UPDATE', entityId: existing.id, entityName: existing.name, changedBy: username, originalData: existing } });
       if (riskIds !== undefined) {
-        await tx.assetRisk.deleteMany({ where: { assetId: parseInt(id) } });
+        await tx.assetRisk.deleteMany({ where: { assetId: parseInt(id), ...(isAdmin ? {} : { risk: { isHidden: false } }) } });
         if (riskIds.length > 0) {
           await tx.assetRisk.createMany({
             data: riskIds.map(riskId => ({ assetId: parseInt(id), riskId }))
@@ -109,10 +121,12 @@ class AssetService {
     });
   }
 
-  async delete(id, username = 'System') {
-    const existing = await this.findById(id, true);
-    await prisma.archive.create({ data: { entityType: 'ASSET', action: 'DELETE', entityId: existing.id, entityName: existing.name, changedBy: username, originalData: existing } });
-    return prisma.asset.delete({ where: { id: parseInt(id) } });
+  async delete(id, { username = 'System', isAdmin = false } = {}) {
+    const existing = await this.findById(id, isAdmin);
+    return prisma.$transaction(async (tx) => {
+      await tx.archive.create({ data: { entityType: 'ASSET', action: 'DELETE', entityId: existing.id, entityName: existing.name, changedBy: username, originalData: existing } });
+      return tx.asset.delete({ where: { id: existing.id } });
+    });
   }
 }
 

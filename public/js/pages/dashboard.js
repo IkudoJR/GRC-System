@@ -1,62 +1,110 @@
 /* ═══ Dashboard Page ═══ */
 const DashboardPage = {
+  view: 'residual',
+  risks: [],
+
   async render() {
     const el = document.getElementById('main-content');
     el.innerHTML = Components.spinner();
     try {
-      const stats = await API.stats();
+      const canReadRisks = Components.canDo('RISK', 'read');
+      const [stats, risks] = await Promise.all([
+        API.stats(),
+        canReadRisks ? API.risks.list() : [],
+        canReadRisks ? RiskMatrix.load() : null
+      ]);
+      this.risks = risks.filter((r) => r.status !== 'CLOSED');
+
+      const c = stats.counts;
+      const urgent = (stats.risksByLevel?.HIGH || 0) + (stats.risksByLevel?.VERY_HIGH || 0);
+      const implemented = stats.controlsByStatus?.IMPLEMENTED || 0;
+
       el.innerHTML = `
-        <div class="page-header"><div><h1>Dashboard</h1><p>Overview of your GRC posture</p></div></div>
+        <div class="page-header"><div><h1>Dashboard</h1><p>Which risks need attention first, and what is being done about them</p></div></div>
         <div class="stats-grid">
-          ${Components.canDo('ASSET', 'read') ? this.statCard('Assets', stats.counts.totalAssets, 'purple', '<path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/>') : ''}
-          ${Components.canDo('RISK', 'read') ? this.statCard('Risks', stats.counts.totalRisks, 'danger', '<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>') : ''}
-          ${Components.canDo('CONTROL', 'read') ? this.statCard('Controls', stats.counts.totalControls, 'info', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') : ''}
-          ${Components.canDo('COMPLIANCE', 'read') ? this.statCard('Compliance', stats.counts.totalCompliance, 'success', '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>') : ''}
-          ${App.currentUser?.role === 'ADMIN' ? this.statCard('Users', stats.counts.totalUsers, 'warning', '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>') : ''}
+          ${stats.risksByLevel ? this.statCard('High or very high risks', urgent, `of ${c.risks} risks`, '#/risks') : ''}
+          ${stats.risksByLevel ? this.statCard('Overdue treatments', stats.overdueRisks, 'past their due date', '#/risks') : ''}
+          ${stats.controlsByStatus ? this.statCard('Controls in place', implemented, `of ${c.controls} controls`, '#/controls') : ''}
+          ${c.assets !== undefined ? this.statCard('Assets', c.assets, 'in the inventory', '#/assets') : ''}
         </div>
         <div class="dashboard-grid">
-          ${Components.canDo('RISK', 'read') ? `<div class="dash-card">
-            <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg> Risks by Severity</h3>
-            ${this.chartBars(stats.risksBySeverity, stats.counts.totalRisks, ['CRITICAL','HIGH','MEDIUM','LOW'])}
+          ${stats.topRisks ? `<div class="dash-card">
+            <div class="dash-card-head"><h3>Risk matrix</h3>
+              <div class="segmented" role="group" aria-label="Rating to show">
+                ${this.viewButton('inherent', 'Before controls')}${this.viewButton('residual', 'With controls')}
+              </div></div>
+            <div id="matrix">${RiskMatrix.html(this.risks, this.view)}</div>
+          </div>
+          <div class="dash-card">
+            <h3>Top risks</h3><p class="card-note">By residual risk, then by the priority set in the register</p>
+            <div class="recent-list">${stats.topRisks.map((r) => this.topRisk(r)).join('') || '<p class="no-related">No active risks</p>'}</div>
           </div>` : ''}
-          ${Components.canDo('CONTROL', 'read') ? `<div class="dash-card">
-            <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Controls by Status</h3>
-            ${this.chartBars(stats.controlsByStatus, stats.counts.totalControls, ['IMPLEMENTED','PLANNED','NOT_IMPLEMENTED'])}
+          ${stats.frameworks ? `<div class="dash-card">
+            <h3>Compliance by framework</h3>
+            ${this.frameworks(stats.frameworks)}
           </div>` : ''}
-          ${Components.canDo('COMPLIANCE', 'read') ? `<div class="dash-card">
-            <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/></svg> Compliance Status</h3>
-            ${this.chartBars(stats.complianceByStatus, stats.counts.totalCompliance, ['COMPLIANT','PARTIAL','NON_COMPLIANT','NOT_ASSESSED'])}
-          </div>` : ''}
-          ${Components.canDo('RISK', 'read') ? `<div class="dash-card">
-            <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Recent Risks</h3>
-            <div class="recent-list">
-              ${stats.recentRisks.map(r => `<div class="recent-item" onclick="location.hash='#/risks'">
-                <span class="recent-item-name">${Utils.escapeHtml(r.name)}</span>
-                <span>${Utils.badge(r.severity)}</span>
-              </div>`).join('') || '<p class="no-related">No risks yet</p>'}
-            </div>
+          ${stats.controlsByStatus ? `<div class="dash-card">
+            <h3>Controls by status</h3>
+            ${this.chartBars(stats.controlsByStatus, c.controls, ['IMPLEMENTED','PLANNED','NOT_IMPLEMENTED'])}
           </div>` : ''}
         </div>`;
-    } catch (e) { el.innerHTML = `<p>Error loading dashboard: ${e.message}</p>`; }
+    } catch (e) { el.innerHTML = Components.error(e); }
   },
 
-  statCard(label, value, color, iconPath) {
-    return `<div class="stat-card ${color}">
-      <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${iconPath}</svg></div>
-      <div class="stat-value">${value}</div>
+  viewButton(view, label) {
+    return `<button data-view="${view}" class="${this.view === view ? 'active' : ''}" aria-pressed="${this.view === view}"
+      onclick="DashboardPage.setView('${view}')">${label}</button>`;
+  },
+
+  setView(view) {
+    this.view = view;
+    document.getElementById('matrix').innerHTML = RiskMatrix.html(this.risks, view);
+    document.querySelectorAll('.segmented button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === view);
+      b.setAttribute('aria-pressed', b.dataset.view === view);
+    });
+  },
+
+  statCard(label, value, note, link) {
+    return `<a class="stat-card" href="${link}">
       <div class="stat-label">${label}</div>
+      <div class="stat-value">${value}</div>
+      <div class="stat-note">${note}</div>
+    </a>`;
+  },
+
+  topRisk(r) {
+    const due = r.dueDate ? `, due ${Utils.formatDate(r.dueDate)}` : '';
+    return `<div class="recent-item" onclick="RisksPage.showDetail(${r.id})">
+      <div><div class="recent-item-name">${Utils.escapeHtml(r.ref)} ${Utils.escapeHtml(r.name)}</div>
+        <div class="recent-item-meta">${Utils.escapeHtml(r.owner || 'No owner')}${due}${r.overdue ? ' <b class="overdue">Overdue</b>' : ''}</div></div>
+      ${Utils.badge(r.residualRisk)}
     </div>`;
+  },
+
+  frameworks(rows) {
+    if (!rows.length) return '<p class="no-related">No requirements yet</p>';
+    const statuses = ['COMPLIANT', 'PARTIAL', 'NON_COMPLIANT', 'NOT_ASSESSED'];
+    return `<div class="framework-list">${rows.map((f) => {
+      const parts = statuses.filter((s) => f.byStatus[s]).map((s) =>
+        `<div class="seg ${s.toLowerCase()}" style="flex:${f.byStatus[s]}" title="${Utils.label(s)}: ${f.byStatus[s]}">${f.byStatus[s]}</div>`).join('');
+      const note = f.applicable
+        ? `${f.byStatus.COMPLIANT || 0} of ${f.applicable} compliant`
+        : 'Not applicable';
+      return `<div><div class="framework-name"><span>${Utils.escapeHtml(f.name)} <small>${Utils.escapeHtml(f.version)}</small></span><span>${note}</span></div>
+        <div class="seg-bar">${parts || '<div class="seg not_applicable" style="flex:1">Out of scope</div>'}</div></div>`;
+    }).join('')}</div>
+    <div class="matrix-legend">${statuses.map((s) => `<span><i class="${s.toLowerCase()}"></i>${Utils.label(s)}</span>`).join('')}</div>`;
   },
 
   chartBars(data, total, keys) {
     if (!total) return '<p class="no-related">No data yet</p>';
-    return `<div class="chart-bars">${keys.map(k => {
+    return `<div class="chart-bars">${keys.map((k) => {
       const count = data[k] || 0;
-      const pct = Math.round((count / total) * 100);
-      const label = k.replace(/_/g, ' ');
       return `<div class="chart-bar-row">
-        <span class="chart-bar-label">${label}</span>
-        <div class="chart-bar-track"><div class="chart-bar-fill ${k.toLowerCase()}" style="width:${Math.max(pct, 8)}%">${count}</div></div>
+        <span class="chart-bar-label">${Utils.label(k)}</span>
+        <div class="chart-bar-track"><div class="chart-bar-fill ${k.toLowerCase()}" style="width:${(count / total) * 100}%"></div></div>
+        <span class="chart-bar-value">${count}</span>
       </div>`;
     }).join('')}</div>`;
   }

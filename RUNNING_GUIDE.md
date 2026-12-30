@@ -1,101 +1,77 @@
-# GRC Platform — Running Guide
+# Running guide
 
-A simple guide to get the GRC Platform up and running on your machine.
+## First time
 
----
+You need [Node.js](https://nodejs.org) 22 or later. Run these commands in the project folder.
 
-## Requirements
+1. **Install the packages**
 
-Before you start, make sure you have these installed:
+   ```powershell
+   npm install
+   ```
 
-- **Node.js** (v18 or higher) — [nodejs.org](https://nodejs.org)
-- **PostgreSQL** — must be installed and running in the background
+2. **Make the settings file.** Copy `.env.example` to `.env`:
 
----
+   ```powershell
+   copy .env.example .env
+   ```
 
-## First-Time Setup
+   Then make a random secret and paste it as `SESSION_SECRET`:
 
-Follow these steps **once** when setting up the project for the first time.
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
 
-### 1. Install Dependencies
+3. **Start the database.** This runs a small local PostgreSQL:
 
-Open a terminal in the project folder and run:
+   ```powershell
+   npm run db:start
+   ```
+
+   To use your own PostgreSQL, skip this step and change `DATABASE_URL` in `.env`.
+
+4. **Create the tables and load the demo data**
+
+   ```powershell
+   npm run db:push
+   npm run db:generate
+   npm run seed
+   ```
+
+   The seed shows the passwords of two accounts, **once**: `admin` (full access) and `analyst` (can add and change records, but not delete them). To choose the passwords yourself, set `SEED_ADMIN_PASSWORD` and `SEED_ANALYST_PASSWORD` in `.env` first.
+
+5. **Start the app** and open http://localhost:3000
+
+   ```powershell
+   npm run dev
+   ```
+
+## After that (Windows)
+
+| File | What it does |
+|---|---|
+| `run.bat` | Starts the database and the app |
+| `stop.bat` | Stops the database. Close the other window to stop the app |
+| `reset-db.bat` | **Deletes all data** and loads the demo data again. It asks first |
+
+## Coming from version 1
+
+Version 2 has a different risk table, so the old data cannot be reused. It uses a separate database, called `grc`, and leaves the old one as it is. Version 1 is still available under the tag `v1.0`.
+
+## Tests
 
 ```powershell
-npm install
+npm test
 ```
 
-### 2. Configure the Database
+This checks the risk matrix, the rules and the warnings. To test the API too, set `TEST_DATABASE_URL` to an empty database.
 
-Open the `.env` file and update the `DATABASE_URL` line to match your PostgreSQL connection:
-
-```env
-DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/DATABASE_NAME?schema=public"
-```
-
-Replace `USER`, `PASSWORD`, and `DATABASE_NAME` with your actual PostgreSQL credentials.
-
-### 3. Set Up the Database
-
-Run these commands in order:
-
-```powershell
-npm run db:push
-```
-> Creates the database tables based on the schema.
-
-```powershell
-npm run db:generate
-```
-> Generates the Prisma client so the app can talk to the database.
-
-```powershell
-npm run seed
-```
-> Fills the database with sample data (assets, risks, controls, users) so you don't start with an empty dashboard.
-
-### 4. Start the App
-
-```powershell
-npm run dev
-```
-
-Then open your browser and go to: **[http://localhost:3000](http://localhost:3000)**
-
----
-
-## Default Login Credentials
-
-| Role  | Username  | Password  |
-|-------|-----------|-----------|
-| Admin | `admin`   | `admin`   |
-| User  | `analyst` | `analyst` |
-
----
-
-## Bat Files — Quick Controls
-
-Three `.bat` files are included to make managing the system easy. Just double-click them.
-
-### `run.bat` — Start the System
-Starts the database engine and the application server in one click.
-Use this every time you want to launch the platform.
-
-### `stop.bat` — Stop the System
-Stops all running processes (server + database engine) immediately.
-Use this when you're done and want to shut everything down cleanly.
-
-### `reset-db.bat` — Reset the Database
-**⚠ This wipes all data.** It stops the server, clears every table, and re-seeds the database back to its default state with the sample data and default credentials.
-Use this when you want a fresh start.
-
----
-
-## Troubleshooting
+## Problems
 
 | Problem | Fix |
 |---|---|
-| **Database connection error** | Check your `DATABASE_URL` in `.env` and make sure PostgreSQL is running. |
-| **Port 3000 already in use** | Add `PORT=3001` (or any free port) to your `.env` file. |
-| **Prisma client not found** | Run `npm run db:generate` then restart the server. |
-| **Blank dashboard after reset** | Make sure `reset-db.bat` completed without errors. Re-run it if needed. |
+| `SESSION_SECRET is missing or too short` | Add a secret of at least 32 characters to `.env` |
+| Database connection error | Run `npm run db:start`, and check `DATABASE_URL` in `.env` |
+| Port 3000 is already in use | Add `PORT=3001` to `.env` |
+| `Cannot find module ... generated/prisma` | Run `npm run db:generate` |
+| Forgot the passwords | An administrator can set a new one for a user. If the administrator password is lost, use `reset-db.bat` (this deletes the data) |

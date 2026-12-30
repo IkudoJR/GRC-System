@@ -29,15 +29,15 @@ const ControlsPage = {
         return 0;
       });
       const rows = items.map(c => `<tr onclick="ControlsPage.showDetail(${c.id})">
-        <td>${Utils.escapeHtml(c.name)}${c.isHidden ? '<span class="badge" style="background:#4b5563;font-size:0.7rem;padding:2px 4px;margin-left:4px;">HIDDEN</span>' : ''}</td>
+        <td>${Utils.escapeHtml(c.name)}${Components.hiddenBadge(c)}</td>
         <td class="table-hide-mobile">${Utils.truncate(c.description)}</td>
         <td>${Utils.badge(c.riskFactor)}</td><td>${Utils.badge(c.status)}</td>
         <td class="table-hide-mobile">${c.risks?.length || 0}</td></tr>`).join('');
       const getTh = (key, label, cls='') => `<th ${cls ? `class="${cls}"` : ''} onclick="ControlsPage.toggleSort('${key}')" style="cursor:pointer;user-select:none;">${label}</th>`;
       document.getElementById('controls-table').innerHTML = items.length
-        ? `<div class="table-container"><table class="data-table"><thead><tr>${getTh('name', 'Name')}<th class="table-hide-mobile">Description</th>${getTh('riskFactor', 'Risk Factor')}${getTh('status', 'Status')}${getTh('risks', 'Risks', 'table-hide-mobile')}</tr></thead><tbody>${rows}</tbody></table></div>`
+        ? `<div class="table-container"><table class="data-table"><thead><tr>${getTh('name', 'Name')}<th class="table-hide-mobile">Description</th>${getTh('riskFactor', 'Priority')}${getTh('status', 'Status')}${getTh('risks', 'Risks', 'table-hide-mobile')}</tr></thead><tbody>${rows}</tbody></table></div>`
         : Components.emptyState('No controls found');
-    } catch (e) { document.getElementById('controls-table').innerHTML = `<p>${e.message}</p>`; }
+    } catch (e) { document.getElementById('controls-table').innerHTML = Components.error(e); }
   },
 
   async showDetail(id) {
@@ -48,20 +48,20 @@ const ControlsPage = {
       const assets = [...new Map(risks.flatMap(r => (r.assets||[]).map(a => a.asset)).map(a => [a.id, a])).values()];
       const canEdit = Components.canDo('CONTROL', 'update');
       const canDelete = Components.canDo('CONTROL', 'delete');
-      Components.openModal(`Control: ${Utils.escapeHtml(c.name)}${c.isHidden ? ' <span class="badge" style="background:#4b5563;font-size:0.7rem;padding:2px 4px;margin-left:4px;vertical-align:middle;">HIDDEN</span>' : ''}`, `
+      Components.openModal(`Control: ${Utils.escapeHtml(c.name)}${Components.hiddenBadge(c)}`, `
         <div class="detail-grid">
-          <div class="detail-item"><label>Risk Factor</label>${Utils.badge(c.riskFactor)}</div>
+          <div class="detail-item"><label>Priority</label>${Utils.badge(c.riskFactor)}</div>
           <div class="detail-item"><label>Status</label>${Utils.badge(c.status)}</div>
           <div class="detail-item"><label>Created</label><span>${Utils.formatDate(c.createdAt)}</span></div>
           <div class="detail-item detail-full"><label>Description</label><p>${Utils.escapeHtml(c.description) || '—'}</p></div>
         </div>
-        <div class="related-section"><h4>⚠️ Mitigated Risks (${risks.length})</h4>
-          <div class="related-tags">${risks.map(r => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>RisksPage.showDetail(${r.id}),200)">${Utils.escapeHtml(r.name)} ${Utils.badge(r.severity)}</div>`).join('') || '<span class="no-related">No linked risks</span>'}</div></div>
-        <div class="related-section"><h4>📦 Affected Assets (${assets.length})</h4>
-          <div class="related-tags">${assets.map(a => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>AssetsPage.showDetail(${a.id}),200)">${Utils.escapeHtml(a.name)}</div>`).join('') || '<span class="no-related">No assets</span>'}</div></div>
-        <div class="related-section"><h4>📋 Compliance Requirements (${comps.length})</h4>
-          <div class="related-tags">${comps.map(x => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>CompliancePage.showDetail(${x.id}),200)">${Utils.escapeHtml(x.requirement)} ${Utils.badge(x.status)}</div>`).join('') || '<span class="no-related">No compliance links</span>'}</div></div>`,
-        `${canEdit ? `<button class="btn btn-ghost" onclick="Components.closeModal();ControlsPage.showForm(${c.id})">Edit</button>` : ''}
+        <div class="related-section"><h4>Mitigated Risks (${risks.length})</h4>
+          <div class="related-tags">${risks.map(r => `<div class="related-tag" onclick="RisksPage.showDetail(${r.id})">${Utils.escapeHtml(`${r.ref} ${r.name}`)} ${Utils.badge(r.residualRisk)}</div>`).join('') || '<span class="no-related">No linked risks</span>'}</div></div>
+        <div class="related-section"><h4>Affected Assets (${assets.length})</h4>
+          <div class="related-tags">${assets.map(a => `<div class="related-tag" onclick="AssetsPage.showDetail(${a.id})">${Utils.escapeHtml(a.name)}</div>`).join('') || '<span class="no-related">No assets</span>'}</div></div>
+        <div class="related-section"><h4>Compliance Requirements (${comps.length})</h4>
+          <div class="related-tags">${comps.map(x => `<div class="related-tag" onclick="CompliancePage.showDetail(${x.id})">${Utils.escapeHtml(`${x.framework.name} ${x.reference}`)} ${Utils.badge(x.status)}</div>`).join('') || '<span class="no-related">No compliance links</span>'}</div></div>`,
+        `${canEdit ? `<button class="btn btn-ghost" onclick="ControlsPage.showForm(${c.id})">Edit</button>` : ''}
          ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="ControlsPage.remove(${c.id})">Delete</button>` : ''}`);
     } catch (e) { Utils.toast(e.message, 'error'); }
   },
@@ -81,12 +81,12 @@ const ControlsPage = {
       <div class="form-group"><label>Name</label><input id="f-name" value="${Utils.escapeHtml(ctrl.name)}"></div>
       <div class="form-group"><label>Description</label><textarea id="f-desc">${Utils.escapeHtml(ctrl.description || '')}</textarea></div>
       <div class="form-row">
-        <div class="form-group"><label>Risk Factor</label><select id="f-rf">${['LOW','MEDIUM','HIGH'].map(o => `<option ${ctrl.riskFactor===o?'selected':''}>${o}</option>`).join('')}</select></div>
-        <div class="form-group"><label>Status</label><select id="f-status">${['IMPLEMENTED','PLANNED','NOT_IMPLEMENTED'].map(o => `<option ${ctrl.status===o?'selected':''}>${o}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Priority</label><select id="f-rf">${Components.options(['LOW','MEDIUM','HIGH'], ctrl.riskFactor)}</select></div>
+        <div class="form-group"><label>Status</label><select id="f-status">${Components.options(['IMPLEMENTED','PLANNED','NOT_IMPLEMENTED'], ctrl.status)}</select></div>
       </div>
-      <div class="form-group"><label>Linked Risks</label>${Components.multiSelect('f-risks', allRisks, riskIds)}</div>
-      <div class="form-group"><label>Linked Compliance</label>${Components.multiSelect('f-comps', allComps, compIds, 'requirement')}</div>`,
-      `${App.currentUser?.role === 'ADMIN' ? `<div id="f-hidden" class="multi-option ${ctrl.isHidden ? 'selected' : ''}" style="display:inline-flex;align-items:center;padding:6px 16px;font-size:0.85rem;margin-right:auto;" onclick="Components.toggleOption(this)">Hidden</div>` : ''}
+      <div class="form-group"><label>Linked Risks</label>${Components.multiSelect('f-risks', allRisks, riskIds, (r) => `${r.ref} ${r.name}`)}</div>
+      <div class="form-group"><label>Linked Compliance</label>${Components.multiSelect('f-comps', allComps, compIds, (c) => `${c.framework.name} ${c.reference}`)}</div>`,
+      `${Components.hiddenToggle(ctrl)}
        <button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
        <button class="btn btn-primary" onclick="ControlsPage.save(${id || 'null'})">Save</button>`);
   },
@@ -130,7 +130,7 @@ const ControlsPage = {
 
   remove(id) {
     Components.openModal('Confirm Deletion', 
-      '<p style="color:var(--text-secondary);margin-bottom:20px;">Are you absolutely sure you want to delete this control? This action cannot be undone.</p>',
+      '<p style="color:var(--text-secondary);margin-bottom:20px;">Are you sure you want to delete this control? A copy stays in the archive.</p>',
       `<button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
        <button class="btn btn-danger" onclick="ControlsPage.executeRemove(${id})">Delete</button>`
     );

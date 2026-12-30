@@ -1,130 +1,115 @@
 /* ═══ Compliance Page ═══ */
 const CompliancePage = {
-  sortKey: 'requirement',
-  sortAsc: true,
-  toggleSort(key) {
-    if (this.sortKey === key) this.sortAsc = !this.sortAsc;
-    else { this.sortKey = key; this.sortAsc = true; }
-    const s = document.getElementById('search-input')?.value || '';
-    this.render(s);
-  },
+  frameworkId: '',
+  items: [],
+  STATUSES: ['COMPLIANT', 'PARTIAL', 'NON_COMPLIANT', 'NOT_ASSESSED', 'NOT_APPLICABLE'],
+
   async render(search) {
     const el = document.getElementById('main-content');
-    const canCreate = Components.canDo('COMPLIANCE', 'create');
-    el.innerHTML = `<div class="page-header"><div><h1>Compliance</h1><p>Regulatory and framework requirements</p></div>
-      <div class="page-actions">${Components.searchBar('Search compliance...', 'CompliancePage.render', search)}
-      ${canCreate ? Components.addButton('Add Requirement', 'CompliancePage.showForm()') : ''}</div></div>
+    el.innerHTML = `<div class="page-header"><div><h1>Compliance</h1><p>Requirements by framework, and the controls that support them</p></div>
+      <div class="page-actions"><select id="framework-filter" class="filter" aria-label="Framework" onchange="CompliancePage.setFramework(this.value)"><option value="">All frameworks</option></select>
+      ${Components.searchBar('Search requirements...', 'CompliancePage.render', search)}
+      ${Components.canDo('COMPLIANCE', 'create') ? Components.addButton('Add Requirement', 'CompliancePage.showForm()') : ''}</div></div>
       <div id="comp-table">${Components.spinner()}</div>`;
     try {
-      let items = await API.compliance.list(search);
-      const sk = CompliancePage.sortKey || 'requirement';
-      const asc = CompliancePage.sortAsc !== false;
-      items.sort((a, b) => {
-        let va = a[sk], vb = b[sk];
-        if (sk === 'controls') { va = a.controls?.length || 0; vb = b.controls?.length || 0; }
-        if (typeof va === 'string') va = va.toLowerCase();
-        if (typeof vb === 'string') vb = vb.toLowerCase();
-        if (va < vb) return asc ? -1 : 1;
-        if (va > vb) return asc ? 1 : -1;
-        return 0;
-      });
-      const rows = items.map(c => `<tr onclick="CompliancePage.showDetail(${c.id})">
-        <td>${Utils.escapeHtml(c.requirement)}${c.isHidden ? '<span class="badge" style="background:#4b5563;font-size:0.7rem;padding:2px 4px;margin-left:4px;">HIDDEN</span>' : ''}</td>
-        <td class="table-hide-mobile">${Utils.truncate(c.description)}</td>
-        <td>${Utils.badge(c.status)}</td>
-        <td class="table-hide-mobile">${c.controls?.length || 0}</td></tr>`).join('');
-      const getTh = (key, label, cls='') => `<th ${cls ? `class="${cls}"` : ''} onclick="CompliancePage.toggleSort('${key}')" style="cursor:pointer;user-select:none;">${label}</th>`;
-      document.getElementById('comp-table').innerHTML = items.length
-        ? `<div class="table-container"><table class="data-table"><thead><tr>${getTh('requirement', 'Requirement')}<th class="table-hide-mobile">Description</th>${getTh('status', 'Status')}${getTh('controls', 'Controls', 'table-hide-mobile')}</tr></thead><tbody>${rows}</tbody></table></div>`
-        : Components.emptyState('No compliance requirements found');
-    } catch (e) { document.getElementById('comp-table').innerHTML = `<p>${e.message}</p>`; }
+      const [items, frameworks] = await Promise.all([API.compliance.list(search), API.compliance.frameworks()]);
+      this.items = items;
+      document.getElementById('framework-filter').innerHTML = `<option value="">All frameworks</option>${frameworks.map((f) =>
+        `<option value="${f.id}" ${String(f.id) === this.frameworkId ? 'selected' : ''}>${Utils.escapeHtml(`${f.name} (${f.version})`)}</option>`).join('')}`;
+      this.renderTable();
+    } catch (e) { document.getElementById('comp-table').innerHTML = Components.error(e); }
+  },
+
+  setFramework(id) {
+    this.frameworkId = id;
+    this.renderTable();
+  },
+
+  renderTable() {
+    // A.5.9 comes before A.5.10, so the numbers are compared as numbers.
+    const items = this.items
+      .filter((c) => !this.frameworkId || String(c.frameworkId) === this.frameworkId)
+      .sort((a, b) => a.frameworkId - b.frameworkId || a.reference.localeCompare(b.reference, 'en', { numeric: true }));
+    const rows = items.map((c) => `<tr onclick="CompliancePage.showDetail(${c.id})">
+      <td class="table-hide-mobile nowrap">${Utils.escapeHtml(c.framework.name)}</td>
+      <td class="nowrap">${Utils.escapeHtml(c.reference)}</td>
+      <td>${Utils.escapeHtml(c.requirement)}${Components.hiddenBadge(c)}${c.warnings.length ? ' <span class="warn-dot" title="Check this status">!</span>' : ''}</td>
+      <td>${Utils.badge(c.status)}</td>
+      <td class="table-hide-mobile">${c.controls?.length || 0}</td></tr>`).join('');
+    document.getElementById('comp-table').innerHTML = items.length
+      ? `<div class="table-container"><table class="data-table"><thead><tr><th class="table-hide-mobile">Framework</th><th>Reference</th><th>Requirement</th><th>Status</th><th class="table-hide-mobile">Controls</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : Components.emptyState('No requirements found');
   },
 
   async showDetail(id) {
     try {
       const c = await API.compliance.get(id);
-      const controls = c.controls?.map(x => x.control) || [];
-      const risks = [...new Map(controls.flatMap(ct => (ct.risks||[]).map(r => r.risk)).map(r => [r.id, r])).values()];
-      const assets = [...new Map(risks.flatMap(r => (r.assets||[]).map(a => a.asset)).map(a => [a.id, a])).values()];
-      const canEdit = Components.canDo('COMPLIANCE', 'update');
-      const canDelete = Components.canDo('COMPLIANCE', 'delete');
-      Components.openModal(`Compliance: ${Utils.escapeHtml(c.requirement)}${c.isHidden ? ' <span class="badge" style="background:#4b5563;font-size:0.7rem;padding:2px 4px;margin-left:4px;vertical-align:middle;">HIDDEN</span>' : ''}`, `
+      const controls = c.controls?.map((x) => x.control) || [];
+      const risks = Components.unique(controls.flatMap((ct) => (ct.risks || []).map((r) => r.risk)));
+      const assets = Components.unique(risks.flatMap((r) => (r.assets || []).map((a) => a.asset)));
+      Components.openModal(`${Utils.escapeHtml(c.framework.name)} ${Utils.escapeHtml(c.reference)}${Components.hiddenBadge(c)}`, `
+        ${Components.warnings(c.warnings)}
         <div class="detail-grid">
-          <div class="detail-item"><label>Status</label>${Utils.badge(c.status)}</div>
           <div class="detail-item detail-full"><label>Requirement</label><p>${Utils.escapeHtml(c.requirement)}</p></div>
-          <div class="detail-item detail-full"><label>Description</label><p>${Utils.escapeHtml(c.description) || '—'}</p></div>
+          <div class="detail-item detail-full"><label>What it asks for</label><p>${Utils.escapeHtml(c.description)}</p></div>
+          <div class="detail-item"><label>Status</label>${Utils.badge(c.status)}</div>
+          <div class="detail-item"><label>Version</label><span>${Utils.escapeHtml(c.framework.version)}</span></div>
+          ${c.justification ? `<div class="detail-item detail-full"><label>Reason</label><p>${Utils.escapeHtml(c.justification)}</p></div>` : ''}
         </div>
-        <div class="related-section"><h4>🛡️ Implementing Controls (${controls.length})</h4>
-          <div class="related-tags">${controls.map(ct => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>ControlsPage.showDetail(${ct.id}),200)">${Utils.escapeHtml(ct.name)} ${Utils.badge(ct.status)}</div>`).join('') || '<span class="no-related">No controls</span>'}</div></div>
-        <div class="related-section"><h4>⚠️ Related Risks (${risks.length})</h4>
-          <div class="related-tags">${risks.map(r => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>RisksPage.showDetail(${r.id}),200)">${Utils.escapeHtml(r.name)} ${Utils.badge(r.severity)}</div>`).join('') || '<span class="no-related">No risks</span>'}</div></div>
-        <div class="related-section"><h4>📦 Impacted Assets (${assets.length})</h4>
-          <div class="related-tags">${assets.map(a => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>AssetsPage.showDetail(${a.id}),200)">${Utils.escapeHtml(a.name)}</div>`).join('') || '<span class="no-related">No assets</span>'}</div></div>`,
-        `${canEdit ? `<button class="btn btn-ghost" onclick="Components.closeModal();CompliancePage.showForm(${c.id})">Edit</button>` : ''}
-         ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="CompliancePage.remove(${c.id})">Delete</button>` : ''}`);
+        ${Components.related('Controls', controls.map((ct) => Components.tag('ControlsPage', ct.id, ct.name, ct.status)))}
+        ${Components.related('Risks these controls treat', risks.map((r) => Components.tag('RisksPage', r.id, `${r.ref} ${r.name}`, r.residualRisk)))}
+        ${Components.related('Assets behind those risks', assets.map((a) => Components.tag('AssetsPage', a.id, a.name)))}`,
+        `${Components.canDo('COMPLIANCE', 'update') ? `<button class="btn btn-ghost" onclick="CompliancePage.showForm(${c.id})">Edit</button>` : ''}
+         ${Components.canDo('COMPLIANCE', 'delete') ? `<button class="btn btn-danger btn-sm" onclick="CompliancePage.remove(${c.id})">Delete</button>` : ''}`);
     } catch (e) { Utils.toast(e.message, 'error'); }
   },
 
   async showForm(id) {
-    const c = id ? await API.compliance.get(id) : { requirement:'', description:'', status:'NOT_ASSESSED' };
-    const controlIds = c.controls?.map(x => x.control?.id || x.controlId) || [];
-    let allControls = [];
-    try { allControls = await API.controls.list(); } catch (e) { console.warn('No control read access'); }
-    Components.openModal(id ? 'Edit Compliance' : 'New Compliance', `
-      <div class="form-group"><label>Requirement</label><input id="f-req" value="${Utils.escapeHtml(c.requirement)}"></div>
-      <div class="form-group"><label>Description</label><textarea id="f-desc">${Utils.escapeHtml(c.description || '')}</textarea></div>
-      <div class="form-group"><label>Status</label><select id="f-status">${['COMPLIANT','NON_COMPLIANT','PARTIAL','NOT_ASSESSED'].map(o => `<option ${c.status===o?'selected':''}>${o}</option>`).join('')}</select></div>
-      <div class="form-group"><label>Linked Controls</label>${Components.multiSelect('f-ctrls', allControls, controlIds)}</div>`,
-      `${App.currentUser?.role === 'ADMIN' ? `<div id="f-hidden" class="multi-option ${c.isHidden ? 'selected' : ''}" style="display:inline-flex;align-items:center;padding:6px 16px;font-size:0.85rem;margin-right:auto;" onclick="Components.toggleOption(this)">Hidden</div>` : ''}
-       <button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
-       <button class="btn btn-primary" onclick="CompliancePage.save(${id || 'null'})">Save</button>`);
+    try {
+      const [c, frameworks, controls] = await Promise.all([
+        id ? API.compliance.get(id) : { status: 'NOT_ASSESSED', frameworkId: Number(this.frameworkId) },
+        API.compliance.frameworks(),
+        Components.canDo('CONTROL', 'read') ? API.controls.list() : []
+      ]);
+      Components.openModal(id ? 'Edit Requirement' : 'New Requirement', `
+        <div class="form-row">
+          <div class="form-group"><label for="f-frameworkId">Framework</label><select id="f-frameworkId">${frameworks.map((f) =>
+            `<option value="${f.id}" ${f.id === c.frameworkId ? 'selected' : ''}>${Utils.escapeHtml(`${f.name} (${f.version})`)}</option>`).join('')}</select></div>
+          <div class="form-group"><label for="f-reference">Reference</label><input id="f-reference" placeholder="A.8.13" value="${Utils.escapeHtml(c.reference)}"></div>
+        </div>
+        <div class="form-group"><label for="f-requirement">Requirement</label><input id="f-requirement" value="${Utils.escapeHtml(c.requirement)}"></div>
+        <div class="form-group"><label for="f-description">What it asks for</label><textarea id="f-description">${Utils.escapeHtml(c.description)}</textarea></div>
+        <div class="form-group"><label for="f-status">Status</label><select id="f-status">${Components.options(this.STATUSES, c.status)}</select></div>
+        <div class="form-group"><label for="f-justification">Reason (required if it is not applicable)</label><textarea id="f-justification">${Utils.escapeHtml(c.justification)}</textarea></div>
+        <div class="form-group"><label>Controls</label>${Components.multiSelect('f-ctrls', controls, c.controls?.map((x) => x.controlId))}</div>`,
+        `${Components.hiddenToggle(c)}
+         <button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
+         <button class="btn btn-primary" onclick="CompliancePage.save(${id || 'null'})">Save</button>`);
+    } catch (e) { Utils.toast(e.message, 'error'); }
   },
 
   async save(id) {
-    const reqVal = document.getElementById('f-req').value.trim();
-    const descVal = document.getElementById('f-desc').value.trim();
-    if (!reqVal || !descVal) {
-      return Utils.toast('Requirement and description are required.', 'error');
-    }
-    const data = {
-      requirement: reqVal,
-      description: descVal,
-      status: document.getElementById('f-status').value,
-      controlIds: Components.getSelectedIds('f-ctrls')
-    };
-    if (App.currentUser?.role === 'ADMIN') data.isHidden = document.getElementById('f-hidden')?.classList.contains('selected') || false;
-    
-    if (id) {
-      window._pendingData = data;
-      Components.openModal('Confirm Update', 
-        '<p style="color:var(--text-secondary);margin-bottom:20px;">Are you sure you want to save these changes? The previous state will be archived.</p>',
-        `<button class="btn btn-ghost" onclick="CompliancePage.showForm(${id})">Cancel</button>
-         <button class="btn btn-primary" onclick="CompliancePage.executeSave(${id})">Confirm Save</button>`
-      );
-    } else {
-      window._pendingData = data;
-      this.executeSave(id);
-    }
-  },
-
-  async executeSave(id) {
-    const data = window._pendingData;
+    const fields = ['frameworkId', 'reference', 'requirement', 'description', 'status', 'justification'];
+    const data = Object.fromEntries(fields.map((f) => [f, document.getElementById(`f-${f}`).value.trim()]));
+    data.controlIds = Components.getSelectedIds('f-ctrls');
+    if (App.currentUser?.role === 'ADMIN') data.isHidden = Components.isHiddenSelected();
     try {
-      if (id) { await API.compliance.update(id, data); } else { await API.compliance.create(data); }
-      Components.closeModal(); Utils.toast(id ? 'Compliance updated' : 'Compliance created'); CompliancePage.render();
+      if (id) await API.compliance.update(id, data); else await API.compliance.create(data);
+      Components.closeModal();
+      Utils.toast(id ? 'Requirement updated. The old version is in the archive.' : 'Requirement created');
+      Router.navigate();
     } catch (e) { Utils.toast(e.message, 'error'); }
   },
 
   remove(id) {
-    Components.openModal('Confirm Deletion', 
-      '<p style="color:var(--text-secondary);margin-bottom:20px;">Are you absolutely sure you want to delete this compliance requirement? This action cannot be undone.</p>',
+    Components.openModal('Delete this requirement?',
+      '<p class="modal-text">A copy stays in the archive, where an administrator can restore it.</p>',
       `<button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
-       <button class="btn btn-danger" onclick="CompliancePage.executeRemove(${id})">Delete</button>`
-    );
+       <button class="btn btn-danger" onclick="CompliancePage.executeRemove(${id})">Delete</button>`);
   },
 
   async executeRemove(id) {
-    try { await API.compliance.delete(id); Components.closeModal(); Utils.toast('Compliance deleted'); CompliancePage.render(); }
+    try { await API.compliance.delete(id); Components.closeModal(); Utils.toast('Requirement deleted'); Router.navigate(); }
     catch (e) { Utils.toast(e.message, 'error'); }
   }
 };

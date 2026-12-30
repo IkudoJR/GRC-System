@@ -1,6 +1,13 @@
 const riskService = require('../services/risk.service');
+const actor = require('../lib/actor');
+const { LEVELS, MATRIX } = require('../lib/riskMatrix');
 
 class RiskController {
+  /** The page uses the same matrix as the server, so there is only one copy of it. */
+  getMatrix(req, res) {
+    res.json({ levels: LEVELS, matrix: MATRIX });
+  }
+
   async getAll(req, res) {
     try {
       const { search } = req.query;
@@ -24,7 +31,7 @@ class RiskController {
 
   async create(req, res) {
     try {
-      const risk = await riskService.create(req.body);
+      const risk = await riskService.create(req.body, actor(req));
       res.status(201).json(risk);
     } catch (error) {
       res.status(400).json({ error: error.message });
@@ -33,8 +40,7 @@ class RiskController {
 
   async update(req, res) {
     try {
-      const username = req.session.user?.username || 'System';
-      const risk = await riskService.update(req.params.id, req.body, username);
+      const risk = await riskService.update(req.params.id, req.body, actor(req));
       res.json(risk);
     } catch (error) {
       res.status(400).json({ error: error.message });
@@ -43,8 +49,7 @@ class RiskController {
 
   async delete(req, res) {
     try {
-      const username = req.session.user?.username || 'System';
-      await riskService.delete(req.params.id, username);
+      await riskService.delete(req.params.id, actor(req));
       res.json({ message: 'Risk deleted successfully' });
     } catch (error) {
       res.status(400).json({ error: error.message });

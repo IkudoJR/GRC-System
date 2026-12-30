@@ -1,10 +1,6 @@
+const { host, port } = require('./lib/config');
 const app = require('./app');
 
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, () => {
-  console.log(`\n  ╔══════════════════════════════════════════╗`);
-  console.log(`  ║   GRC Platform running on port ${PORT}       ║`);
-  console.log(`  ║   http://localhost:${PORT}                  ║`);
-  console.log(`  ╚══════════════════════════════════════════╝\n`);
+app.listen(port, host, () => {
+  console.log(`\n  GRC Platform is running: http://localhost:${port}\n`);
 });

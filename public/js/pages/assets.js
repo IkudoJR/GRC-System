@@ -29,7 +29,7 @@ const AssetsPage = {
         return 0;
       });
       const rows = assets.map(a => `<tr onclick="AssetsPage.showDetail(${a.id})">
-        <td>${Utils.escapeHtml(a.name)}${a.isHidden ? '<span class="badge" style="background:#4b5563;font-size:0.7rem;padding:2px 4px;margin-left:4px;">HIDDEN</span>' : ''}</td>
+        <td>${Utils.escapeHtml(a.name)}${Components.hiddenBadge(a)}</td>
         <td class="table-hide-mobile">${Utils.truncate(a.description)}</td>
         <td>${Utils.badge(a.classification)}</td><td>${Utils.badge(a.status)}</td>
         <td class="table-hide-mobile">${a.risks?.length || 0}</td></tr>`).join('');
@@ -37,7 +37,7 @@ const AssetsPage = {
       document.getElementById('assets-table').innerHTML = assets.length
         ? `<div class="table-container"><table class="data-table"><thead><tr>${getTh('name', 'Name')}<th class="table-hide-mobile">Description</th>${getTh('classification', 'Classification')}${getTh('status', 'Status')}${getTh('risks', 'Risks', 'table-hide-mobile')}</tr></thead><tbody>${rows}</tbody></table></div>`
         : Components.emptyState('No assets found');
-    } catch (e) { document.getElementById('assets-table').innerHTML = `<p>${e.message}</p>`; }
+    } catch (e) { document.getElementById('assets-table').innerHTML = Components.error(e); }
   },
 
   async showDetail(id) {
@@ -47,18 +47,18 @@ const AssetsPage = {
       const controls = [...new Map(risks.flatMap(r => (r.controls || []).map(c => c.control)).map(c => [c.id, c])).values()];
       const canEdit = Components.canDo('ASSET', 'update');
       const canDelete = Components.canDo('ASSET', 'delete');
-      Components.openModal(`Asset: ${Utils.escapeHtml(a.name)}${a.isHidden ? ' <span class="badge" style="background:#4b5563;font-size:0.7rem;padding:2px 4px;margin-left:4px;vertical-align:middle;">HIDDEN</span>' : ''}`, `
+      Components.openModal(`Asset: ${Utils.escapeHtml(a.name)}${Components.hiddenBadge(a)}`, `
         <div class="detail-grid">
           <div class="detail-item"><label>Classification</label>${Utils.badge(a.classification)}</div>
           <div class="detail-item"><label>Status</label>${Utils.badge(a.status)}</div>
           <div class="detail-item"><label>Created</label><span>${Utils.formatDate(a.createdAt)}</span></div>
           <div class="detail-item detail-full"><label>Description</label><p>${Utils.escapeHtml(a.description) || '—'}</p></div>
         </div>
-        <div class="related-section"><h4>🔗 Linked Risks (${risks.length})</h4>
-          <div class="related-tags">${risks.map(r => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>RisksPage.showDetail(${r.id}),200)">${Utils.escapeHtml(r.name)} ${Utils.badge(r.severity)}</div>`).join('') || '<span class="no-related">No linked risks</span>'}</div></div>
-        <div class="related-section"><h4>🛡️ Mitigating Controls (${controls.length})</h4>
-          <div class="related-tags">${controls.map(c => `<div class="related-tag" onclick="Components.closeModal();setTimeout(()=>ControlsPage.showDetail(${c.id}),200)">${Utils.escapeHtml(c.name)} ${Utils.badge(c.status)}</div>`).join('') || '<span class="no-related">No controls</span>'}</div></div>`,
-        `${canEdit ? `<button class="btn btn-ghost" onclick="Components.closeModal();AssetsPage.showForm(${a.id})">Edit</button>` : ''}
+        <div class="related-section"><h4>Linked Risks (${risks.length})</h4>
+          <div class="related-tags">${risks.map(r => `<div class="related-tag" onclick="RisksPage.showDetail(${r.id})">${Utils.escapeHtml(`${r.ref} ${r.name}`)} ${Utils.badge(r.residualRisk)}</div>`).join('') || '<span class="no-related">No linked risks</span>'}</div></div>
+        <div class="related-section"><h4>Mitigating Controls (${controls.length})</h4>
+          <div class="related-tags">${controls.map(c => `<div class="related-tag" onclick="ControlsPage.showDetail(${c.id})">${Utils.escapeHtml(c.name)} ${Utils.badge(c.status)}</div>`).join('') || '<span class="no-related">No controls</span>'}</div></div>`,
+        `${canEdit ? `<button class="btn btn-ghost" onclick="AssetsPage.showForm(${a.id})">Edit</button>` : ''}
          ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="AssetsPage.remove(${a.id})">Delete</button>` : ''}`);
     } catch (e) { Utils.toast(e.message, 'error'); }
   },
@@ -77,12 +77,12 @@ const AssetsPage = {
       <div class="form-group"><label>Description</label><textarea id="f-desc">${Utils.escapeHtml(asset.description || '')}</textarea></div>
       <div class="form-row">
         <div class="form-group"><label>Classification</label><select id="f-class">
-          ${['PUBLIC','INTERNAL','CONFIDENTIAL','RESTRICTED'].map(o => `<option ${asset.classification===o?'selected':''}>${o}</option>`).join('')}</select></div>
+          ${Components.options(['PUBLIC','INTERNAL','CONFIDENTIAL','RESTRICTED'], asset.classification)}</select></div>
         <div class="form-group"><label>Status</label><select id="f-status">
-          ${['ACTIVE','INACTIVE','DECOMMISSIONED'].map(o => `<option ${asset.status===o?'selected':''}>${o}</option>`).join('')}</select></div>
+          ${Components.options(['ACTIVE','INACTIVE','DECOMMISSIONED'], asset.status)}</select></div>
       </div>
-      <div class="form-group"><label>Linked Risks</label>${Components.multiSelect('f-risks', allRisks, riskIds)}</div>`,
-      `${App.currentUser?.role === 'ADMIN' ? `<div id="f-hidden" class="multi-option ${asset.isHidden ? 'selected' : ''}" style="display:inline-flex;align-items:center;padding:6px 16px;font-size:0.85rem;margin-right:auto;" onclick="Components.toggleOption(this)">Hidden</div>` : ''}
+      <div class="form-group"><label>Linked Risks</label>${Components.multiSelect('f-risks', allRisks, riskIds, (r) => `${r.ref} ${r.name}`)}</div>`,
+      `${Components.hiddenToggle(asset)}
        <button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
        <button class="btn btn-primary" onclick="AssetsPage.save(${id || 'null'})">Save</button>`);
   },
@@ -127,7 +127,7 @@ const AssetsPage = {
 
   remove(id) {
     Components.openModal('Confirm Deletion', 
-      '<p style="color:var(--text-secondary);margin-bottom:20px;">Are you absolutely sure you want to delete this asset? This action cannot be undone.</p>',
+      '<p style="color:var(--text-secondary);margin-bottom:20px;">Are you sure you want to delete this asset? A copy stays in the archive.</p>',
       `<button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
        <button class="btn btn-danger" onclick="AssetsPage.executeRemove(${id})">Delete</button>`
     );

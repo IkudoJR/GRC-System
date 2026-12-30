@@ -1,16 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const archiveController = require('../controllers/archive.controller');
-const { requireAuth } = require('../middleware/auth');
-const { requirePermission } = require('../middleware/permission');
+const { requireAdmin } = require('../middleware/auth');
 
-// Only allow ADMIN to access archives
-const requireAdmin = (req, res, next) => {
-  if (req.session.user?.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
-  next();
-};
-
-router.use(requireAuth);
+// Only administrators can use the archive
 router.use(requireAdmin);
 
 router.get('/', archiveController.list);

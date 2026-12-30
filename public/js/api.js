@@ -36,6 +36,7 @@ const API = {
   risks: {
     list: (s) => API.request('/api/risks' + (s ? `?search=${encodeURIComponent(s)}` : '')),
     get: (id) => API.request(`/api/risks/${id}`),
+    matrix: () => API.request('/api/risks/matrix'),
     create: (d) => API.request('/api/risks', { method: 'POST', body: d }),
     update: (id, d) => API.request(`/api/risks/${id}`, { method: 'PUT', body: d }),
     delete: (id) => API.request(`/api/risks/${id}`, { method: 'DELETE' })
@@ -54,6 +55,7 @@ const API = {
   compliance: {
     list: (s) => API.request('/api/compliance' + (s ? `?search=${encodeURIComponent(s)}` : '')),
     get: (id) => API.request(`/api/compliance/${id}`),
+    frameworks: () => API.request('/api/compliance/frameworks'),
     create: (d) => API.request('/api/compliance', { method: 'POST', body: d }),
     update: (id, d) => API.request(`/api/compliance/${id}`, { method: 'PUT', body: d }),
     delete: (id) => API.request(`/api/compliance/${id}`, { method: 'DELETE' })

@@ -1,7 +1,7 @@
-require('dotenv').config();
+const { isProduction, sessionSecret } = require('./lib/config');
 const express = require('express');
 const session = require('express-session');
-const cors = require('cors');
+const helmet = require('helmet');
 const path = require('path');
 
 const authRoutes = require('./routes/auth.routes');
@@ -16,19 +16,39 @@ const passwordChangeRoutes = require('./routes/passwordChange.routes');
 
 const app = express();
 
-// ─── Middleware ────────────────────────────────────────────────────────────────
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// ─── Security headers ─────────────────────────────────────────────────────────
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      // The pages use onclick="" attributes. <script> tags are still blocked.
+      scriptSrcAttr: ["'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:'],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      upgradeInsecureRequests: isProduction ? [] : null
+    }
+  }
+}));
+
+// There is no CORS setup on purpose. The pages and the API share one origin,
+// so no other website needs to read the API.
+
+app.use(express.json({ limit: '100kb' }));
 
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'grc-platform-secret-key-2026',
+  name: 'grc.sid',
+  secret: sessionSecret,
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: false,
-    httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    httpOnly: true,       // JavaScript cannot read it
+    sameSite: 'lax',      // other sites cannot send it with their requests
+    secure: isProduction, // HTTPS only in production
+    maxAge: 8 * 60 * 60 * 1000
   }
 }));
 
@@ -45,6 +65,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/archives', archiveRoutes);
 app.use('/api/password-change', passwordChangeRoutes);
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // ─── SPA Fallback ─────────────────────────────────────────────────────────────
 app.get('{*path}', (req, res) => {
@@ -53,10 +74,10 @@ app.get('{*path}', (req, res) => {
 
 // ─── Error Handler ────────────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
-  console.error('Error:', err.message);
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal Server Error'
-  });
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  // Details of a server error stay in the log.
+  res.status(status).json({ error: status >= 500 ? 'Something went wrong' : err.message });
 });
 
 module.exports = app;

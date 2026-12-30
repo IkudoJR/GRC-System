@@ -49,7 +49,7 @@ const AdminPage = {
       document.getElementById('admin-content').innerHTML = `<div class="table-container"><table class="data-table">
         <thead><tr><th>Username</th><th>Role</th><th class="table-hide-mobile">Created</th></tr></thead>
         <tbody>${rows}</tbody></table></div>`;
-    } catch (e) { document.getElementById('admin-content').innerHTML = `<p>${e.message}</p>`; }
+    } catch (e) { document.getElementById('admin-content').innerHTML = Components.error(e); }
   },
 
   async renderArchives() {
@@ -75,17 +75,17 @@ const AdminPage = {
       const thead = `<thead><tr><th>Entity Type</th><th>Name</th><th>Action</th><th>Changed By</th><th class="table-hide-mobile">Archived On</th><th>Status</th><th>Reviewed By</th><th class="table-hide-mobile">Reviewed At</th></tr></thead>`;
 
       const pendingSection = pending.length > 0
-        ? `<h3 style="margin-bottom:10px;">⏳ Pending Review (${pending.length})</h3>
+        ? `<h3 style="margin-bottom:10px;">Pending Review (${pending.length})</h3>
            <div class="table-container" style="margin-bottom:32px;"><table class="data-table">${thead}<tbody>${pending.map(a => buildRow(a, false)).join('')}</tbody></table></div>`
         : `<div style="margin-bottom:32px;padding:20px;background:var(--bg-card);border-radius:10px;color:var(--text-secondary);text-align:center;">No items pending review</div>`;
 
       const reviewedSection = reviewed.length > 0
-        ? `<h3 style="margin-bottom:10px;">✅ Review History (${reviewed.length})</h3>
+        ? `<h3 style="margin-bottom:10px;">Review History (${reviewed.length})</h3>
            <div class="table-container"><table class="data-table">${thead}<tbody>${reviewed.map(a => buildRow(a, true)).join('')}</tbody></table></div>`
         : `<div style="padding:20px;background:var(--bg-card);border-radius:10px;color:var(--text-secondary);text-align:center;">No reviewed items yet</div>`;
 
       document.getElementById('admin-content').innerHTML = pendingSection + reviewedSection;
-    } catch (e) { document.getElementById('admin-content').innerHTML = `<p>${e.message}</p>`; }
+    } catch (e) { document.getElementById('admin-content').innerHTML = Components.error(e); }
   },
 
   async showArchiveDetail(id) {
@@ -104,10 +104,12 @@ const AdminPage = {
 
       let dataHtml = '';
       for (const [k, v] of Object.entries(a.originalData)) {
-        if (k === 'id' || k === 'createdAt' || k === 'updatedAt' || k === 'risks' || k === 'controls' || k === 'assets' || k === 'compliances') continue;
-        const val = typeof v === 'object' ? JSON.stringify(v) : v;
-        const currentVal = currentData ? currentData[k] : null;
-        const labelName = k === 'isHidden' ? 'Hidden' : k;
+        if (k === 'id' || k === 'createdAt' || k === 'updatedAt' || k === 'risks' || k === 'controls' || k === 'assets' || k === 'compliances' || k === 'framework' || k === 'warnings' || k === 'overdue') continue;
+        const readable = (x) => (k === 'dueDate' ? Utils.formatDate(x) : x === null || x === '' ? '—' : /^[A-Z_]+$/.test(x) ? Utils.label(x) : x);
+        const val = readable(v);
+        const currentVal = currentData && currentData[k] !== undefined ? readable(currentData[k]) : undefined;
+        // dueDate becomes "due date"
+        const labelName = k === 'isHidden' ? 'Hidden' : k.replace(/([A-Z])/g, ' $1').toLowerCase();
         
         if (currentData && currentVal !== undefined && String(val) !== String(currentVal)) {
           dataHtml += `<div class="detail-item detail-full"><label>${labelName} <span style="color:#f59e0b">(Changed)</span></label>
@@ -181,22 +183,22 @@ const AdminPage = {
       const permRows = ['ASSET','RISK','CONTROL','COMPLIANCE'].map(ent => {
         const p = perms.find(x => x.entity === ent) || {};
         return `<tr><td>${ent}</td>
-          <td>${p.canCreate ? '✅' : '❌'}</td><td>${p.canRead ? '✅' : '❌'}</td>
-          <td>${p.canUpdate ? '✅' : '❌'}</td><td>${p.canDelete ? '✅' : '❌'}</td></tr>`;
+          <td>${p.canCreate ? 'Yes' : '—'}</td><td>${p.canRead ? 'Yes' : '—'}</td>
+          <td>${p.canUpdate ? 'Yes' : '—'}</td><td>${p.canDelete ? 'Yes' : '—'}</td></tr>`;
       }).join('');
       
       const isAdmin = App.currentUser?.role === 'ADMIN';
       const isSelf = App.currentUser?.id === u.id;
       const isOtherAdmin = u.role === 'ADMIN' && !isSelf;
 
-      Components.openModal(`User: ${u.username}`, `
+      Components.openModal(`User: ${Utils.escapeHtml(u.username)}`, `
         <div class="detail-grid">
           <div class="detail-item"><label>Role</label>${Utils.badge(u.role)}</div>
           <div class="detail-item"><label>Username</label><span>${Utils.escapeHtml(u.username)}</span></div>
           <div class="detail-item"><label>Created</label><span>${Utils.formatDate(u.createdAt)}</span></div>
         </div>
         ${isAdmin || isSelf ? `
-        <div class="related-section"><h4>🔐 Permissions</h4>
+        <div class="related-section"><h4>Permissions</h4>
           ${u.role === 'ADMIN' ? '<p style="color:var(--primary);font-size:.85rem;">Admins have full access to all resources.</p>' :
           `<table class="perm-table"><thead><tr><th>Entity</th><th>Create</th><th>Read</th><th>Update</th><th>Delete</th></tr></thead><tbody>${permRows}</tbody></table>`}
         </div>` : ''}`,
@@ -215,7 +217,7 @@ const AdminPage = {
     
     Components.openModal(id ? 'Edit User' : 'New User', `
       <div class="form-group"><label>Username</label><input id="f-uname" value="${Utils.escapeHtml(user.username)}"></div>
-      <div class="form-group"><label>${id ? 'New Password (leave blank to keep)' : 'Password'}</label><input type="text" id="f-pass" autocomplete="new-password"></div>
+      <div class="form-group"><label>${id ? 'New Password (leave blank to keep)' : 'Password'}</label><input type="password" id="f-pass" placeholder="At least 12 characters" autocomplete="new-password"></div>
       <div class="form-group"><label>Role</label><select id="f-role" ${!canChangeRole ? 'disabled' : ''}>${['USER','ADMIN'].map(o => `<option ${user.role===o?'selected':''}>${o}</option>`).join('')}</select>
       ${!isAdmin ? '<small style="color:var(--text-secondary);margin-top:4px;display:block;">Only administrators can manage roles.</small>' : 
         (isSelf ? '<small style="color:var(--text-secondary);margin-top:4px;display:block;">You cannot change your own role.</small>' : '')}
@@ -262,7 +264,7 @@ const AdminPage = {
       const checks = actions.map(a => `<td><input type="checkbox" data-entity="${ent}" data-action="${a}" ${p[a]?'checked':''}></td>`).join('');
       return `<tr><td>${ent}</td>${checks}</tr>`;
     }).join('');
-    Components.openModal(`Permissions: ${user.username}`, `
+    Components.openModal(`Permissions: ${Utils.escapeHtml(user.username)}`, `
       <table class="perm-table"><thead><tr><th>Entity</th><th>Create</th><th>Read</th><th>Update</th><th>Delete</th></tr></thead>
       <tbody>${rows}</tbody></table>`,
       `<button class="btn btn-ghost" onclick="Components.closeModal()">Cancel</button>
@@ -321,14 +323,14 @@ const AdminPage = {
       }).join('');
       document.getElementById('admin-content').innerHTML = `
         <div style="background:#f59e0b15;border:1px solid #f59e0b44;border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:0.88rem;color:#f59e0b;">
-          🔒 Passwords are never visible — only the username and request time are shown. You can only Approve or Reject.
+          Passwords are never visible — only the username and request time are shown. You can only Approve or Reject.
         </div>
         <div class="table-container"><table class="data-table">
           <thead><tr><th>Username</th><th>Status</th><th>Requested</th><th>Reviewed At</th><th>Reviewed By</th></tr></thead>
           <tbody>${rows}</tbody>
         </table></div>`;
     } catch (e) {
-      document.getElementById('admin-content').innerHTML = `<p>${e.message}</p>`;
+      document.getElementById('admin-content').innerHTML = Components.error(e);
     }
   },
 
@@ -342,7 +344,7 @@ const AdminPage = {
       const isPending = r.status === 'PENDING';
       Components.openModal(`Password Request — ${Utils.escapeHtml(r.user?.username || '?')}`,
         `<div style="background:#6366f115;border:1px solid #6366f133;border-radius:10px;padding:14px 16px;margin-bottom:20px;font-size:0.88rem;color:var(--text-secondary);">
-          🔒 The old and new passwords are stored as secure hashes and are <strong>never visible</strong> to administrators.
+          The old and new passwords are stored as secure hashes and are <strong>never visible</strong> to administrators.
         </div>
         <div class="detail-grid">
           <div class="detail-item"><label>Username</label><span>${Utils.escapeHtml(r.user?.username || '—')}</span></div>

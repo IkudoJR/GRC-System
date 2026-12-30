@@ -10,8 +10,7 @@ class ArchiveController {
 
   async delete(req, res) {
     try {
-      await archiveService.setReviewer(req.session.user);
-      await archiveService.delete(req.params.id);
+      await archiveService.delete(req.params.id, req.session.user.username);
       res.json({ message: 'Deleted' });
     } catch (err) { res.status(500).json({ error: err.message }); }
   }
@@ -25,8 +24,7 @@ class ArchiveController {
 
   async restore(req, res) {
     try {
-      await archiveService.setReviewer(req.session.user);
-      await archiveService.restore(req.params.id);
+      await archiveService.restore(req.params.id, req.session.user.username);
       res.status(200).json({ message: 'Restored successfully' });
     } catch (err) { res.status(500).json({ error: err.message }); }
   }

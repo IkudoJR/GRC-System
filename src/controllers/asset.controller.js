@@ -1,4 +1,5 @@
 const assetService = require('../services/asset.service');
+const actor = require('../lib/actor');
 
 class AssetController {
   async getAll(req, res) {
@@ -24,7 +25,7 @@ class AssetController {
 
   async create(req, res) {
     try {
-      const asset = await assetService.create(req.body);
+      const asset = await assetService.create(req.body, actor(req));
       res.status(201).json(asset);
     } catch (error) {
       res.status(400).json({ error: error.message });
@@ -33,8 +34,7 @@ class AssetController {
 
   async update(req, res) {
     try {
-      const username = req.session.user?.username || 'System';
-      const asset = await assetService.update(req.params.id, req.body, username);
+      const asset = await assetService.update(req.params.id, req.body, actor(req));
       res.json(asset);
     } catch (error) {
       res.status(400).json({ error: error.message });
@@ -43,8 +43,7 @@ class AssetController {
 
   async delete(req, res) {
     try {
-      const username = req.session.user?.username || 'System';
-      await assetService.delete(req.params.id, username);
+      await assetService.delete(req.params.id, actor(req));
       res.json({ message: 'Asset deleted successfully' });
     } catch (error) {
       res.status(400).json({ error: error.message });

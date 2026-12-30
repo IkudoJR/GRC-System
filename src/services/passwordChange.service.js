@@ -1,5 +1,6 @@
 const prisma = require('../lib/db');
 const bcrypt = require('bcryptjs');
+const { checkPassword } = require('../lib/passwordPolicy');
 
 class PasswordChangeService {
   /**
@@ -13,8 +14,7 @@ class PasswordChangeService {
     const valid = await bcrypt.compare(oldPassword, user.password);
     if (!valid) throw new Error('Current password is incorrect');
 
-    if (!newPassword || newPassword.length < 6)
-      throw new Error('New password must be at least 6 characters');
+    checkPassword(newPassword);
 
     // Cancel any existing pending request for this user
     await prisma.passwordChangeRequest.deleteMany({

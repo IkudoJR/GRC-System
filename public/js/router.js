@@ -10,7 +10,9 @@ const Router = {
   },
 
   init() {
-    window.addEventListener('hashchange', () => Router.navigate());
+    // Only once, or every login would add another listener
+    if (!this.started) window.addEventListener('hashchange', () => Router.navigate());
+    this.started = true;
     if (!location.hash || location.hash === '#/') location.hash = '#/dashboard';
     else Router.navigate();
   },

@@ -1,11 +1,8 @@
 const prisma = require('../lib/db');
+const riskService = require('./risk.service');
+const complianceService = require('./compliance.service');
 
 class ArchiveService {
-  // Store the reviewer for the next operation (approve/delete)
-  setReviewer(user) {
-    this.currentReviewer = user ? { username: user.username } : null;
-  }
-
   async list() {
     return prisma.archive.findMany({ orderBy: { createdAt: 'desc' } });
   }
@@ -17,8 +14,7 @@ class ArchiveService {
   }
 
   // Instead of hard‑deleting, we mark the archive as reviewed (approved)
-  async delete(id) {
-    const reviewer = this.currentReviewer?.username || null;
+  async delete(id, reviewer) {
     return await prisma.archive.update({
       where: { id: parseInt(id) },
       data: {
@@ -29,7 +25,7 @@ class ArchiveService {
     });
   }
 
-  async restore(id) {
+  async restore(id, reviewer) {
     const archive = await prisma.archive.findUnique({ where: { id: parseInt(id) } });
     if (!archive) throw new Error('Archive not found');
 
@@ -50,7 +46,8 @@ class ArchiveService {
         });
       }
     } else if (archive.entityType === 'RISK') {
-      const { id: _, assets, controls, createdAt, updatedAt, ...rest } = data;
+      const { assets, controls } = data;
+      const rest = riskService.fromArchive(data);
       if (archive.action === 'DELETE') {
         await prisma.risk.create({
           data: { ...rest, id: eId, 
@@ -90,7 +87,8 @@ class ArchiveService {
         });
       }
     } else if (archive.entityType === 'COMPLIANCE') {
-      const { id: _, controls, createdAt, updatedAt, ...rest } = data;
+      const { controls } = data;
+      const rest = complianceService.fromArchive(data);
       if (archive.action === 'DELETE') {
         await prisma.compliance.create({
           data: { ...rest, id: eId, 
@@ -109,7 +107,6 @@ class ArchiveService {
     }
 
     // Record the review (approved) after successful restore
-    const reviewer = this.currentReviewer?.username || null;
     await prisma.archive.update({
       where: { id: archive.id },
       data: {

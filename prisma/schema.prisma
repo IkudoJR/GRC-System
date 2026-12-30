@@ -38,18 +38,28 @@ enum AssetStatus {
   DECOMMISSIONED
 }
 
-enum RiskSeverity {
+/// The five levels of NIST SP 800-30 Rev. 1. Used for likelihood, impact and risk.
+enum RiskLevel {
+  VERY_LOW
   LOW
-  MEDIUM
+  MODERATE
   HIGH
-  CRITICAL
+  VERY_HIGH
+}
+
+enum RiskTreatment {
+  MITIGATE
+  TRANSFER
+  ACCEPT
+  AVOID
 }
 
 enum RiskStatus {
   OPEN
+  IN_TREATMENT
   MITIGATED
-  CLOSED
   ACCEPTED
+  CLOSED
 }
 
 enum ControlRiskFactor {
@@ -69,20 +79,21 @@ enum ComplianceStatus {
   NON_COMPLIANT
   PARTIAL
   NOT_ASSESSED
+  NOT_APPLICABLE
 }
 
 // ─── User & Auth ──────────────────────────────────────────────────────────────
 
 model User {
-  id                      Int                     @id @default(autoincrement())
-  username                String                  @unique
-  password                String
-  role                    Role                    @default(USER)
-  permissions             Permission[]
-  passwordChangeRequests  PasswordChangeRequest[] @relation("RequestedBy")
-  reviewedRequests        PasswordChangeRequest[] @relation("ReviewedBy")
-  createdAt               DateTime                @default(now())
-  updatedAt               DateTime                @updatedAt
+  id                     Int                     @id @default(autoincrement())
+  username               String                  @unique
+  password               String
+  role                   Role                    @default(USER)
+  permissions            Permission[]
+  passwordChangeRequests PasswordChangeRequest[] @relation("RequestedBy")
+  reviewedRequests       PasswordChangeRequest[] @relation("ReviewedBy")
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
 }
 
 model Permission {
@@ -113,40 +124,80 @@ model Asset {
 }
 
 model Risk {
-  id          Int           @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
+  ref         String  @unique // R-001, R-002 ...
   name        String
-  description String?
-  severity    RiskSeverity  @default(MEDIUM)
-  status      RiskStatus    @default(OPEN)
-  isHidden    Boolean       @default(false)
-  assets      AssetRisk[]
-  controls    RiskControl[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  description String // Risk statement: if [event], then [business impact], because [weakness]
+  evidence    String? // Where the finding comes from
+  uncertainty String? // What still needs validation
+
+  // Inherent = before controls. Residual = after the controls that exist today.
+  inherentLikelihood RiskLevel @default(MODERATE)
+  inherentImpact     RiskLevel @default(MODERATE)
+  residualLikelihood RiskLevel @default(MODERATE)
+  residualImpact     RiskLevel @default(MODERATE)
+
+  // Calculated by the server with the NIST matrix. Stored so they can be counted and sorted.
+  inherentRisk RiskLevel
+  residualRisk RiskLevel
+
+  // The matrix gives many risks the same level. The analyst decides the order inside a level.
+  priority Int? // 1 = first
+
+  treatment     RiskTreatment @default(MITIGATE)
+  treatmentPlan String?
+  owner         String?
+  dueDate       DateTime?
+  status        RiskStatus    @default(OPEN)
+
+  isHidden  Boolean       @default(false)
+  assets    AssetRisk[]
+  controls  RiskControl[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([residualRisk])
 }
 
 model SecurityControl {
-  id           Int                 @id @default(autoincrement())
-  name         String
-  description  String?
-  riskFactor   ControlRiskFactor   @default(MEDIUM)
-  status       ControlStatus       @default(PLANNED)
-  isHidden     Boolean             @default(false)
-  risks        RiskControl[]
-  compliances  ControlCompliance[]
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
-}
-
-model Compliance {
   id          Int                 @id @default(autoincrement())
-  requirement String
+  name        String
   description String?
-  status      ComplianceStatus    @default(NOT_ASSESSED)
+  riskFactor  ControlRiskFactor   @default(MEDIUM)
+  status      ControlStatus       @default(PLANNED)
   isHidden    Boolean             @default(false)
-  controls    ControlCompliance[]
+  risks       RiskControl[]
+  compliances ControlCompliance[]
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
+}
+
+/// A standard or law, for example ISO/IEC 27001 version 2022.
+model Framework {
+  id           Int          @id @default(autoincrement())
+  name         String
+  version      String
+  requirements Compliance[]
+
+  @@unique([name, version])
+}
+
+/// One requirement of a framework.
+model Compliance {
+  id            Int                 @id @default(autoincrement())
+  frameworkId   Int
+  framework     Framework           @relation(fields: [frameworkId], references: [id])
+  reference     String // A.8.13, CC9.2 ...
+  requirement   String
+  description   String?
+  status        ComplianceStatus    @default(NOT_ASSESSED)
+  justification String? // Required when the requirement is not applicable
+  isHidden      Boolean             @default(false)
+  controls      ControlCompliance[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@unique([frameworkId, reference])
 }
 
 // ─── Junction Tables (Many-to-Many) ──────────────────────────────────────────
@@ -179,14 +230,14 @@ model ControlCompliance {
 }
 
 model Archive {
-  id           Int      @id @default(autoincrement())
+  id           Int       @id @default(autoincrement())
   entityType   String
   action       String
   entityId     Int
   entityName   String
-  changedBy    String   @default("System")
+  changedBy    String    @default("System")
   originalData Json
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
   reviewStatus String?
   reviewedBy   String?
   reviewedAt   DateTime?
@@ -199,14 +250,14 @@ enum PasswordChangeStatus {
 }
 
 model PasswordChangeRequest {
-  id            Int                  @id @default(autoincrement())
-  userId        Int
-  hashedOld     String
-  hashedNew     String
-  status        PasswordChangeStatus @default(PENDING)
-  requestedAt   DateTime             @default(now())
-  reviewedAt    DateTime?
-  reviewedById   Int?
-  reviewedBy     User? @relation("ReviewedBy", fields: [reviewedById], references: [id])
-  user          User                 @relation("RequestedBy", fields: [userId], references: [id], onDelete: Cascade)
+  id           Int                  @id @default(autoincrement())
+  userId       Int
+  hashedOld    String
+  hashedNew    String
+  status       PasswordChangeStatus @default(PENDING)
+  requestedAt  DateTime             @default(now())
+  reviewedAt   DateTime?
+  reviewedById Int?
+  reviewedBy   User?                @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  user         User                 @relation("RequestedBy", fields: [userId], references: [id], onDelete: Cascade)
 }

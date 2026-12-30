@@ -20,6 +20,39 @@ const Components = {
 
   spinner() { return '<div class="spinner"></div>'; },
 
+  error(e) { return `<p class="page-error">${Utils.escapeHtml(e.message)}</p>`; },
+
+  hiddenBadge(item) { return item.isHidden ? ' <span class="badge badge-hidden">Hidden</span>' : ''; },
+
+  /** Only administrators can hide a record. The server checks this too. */
+  hiddenToggle(item) {
+    if (App.currentUser?.role !== 'ADMIN') return '';
+    return `<div id="f-hidden" class="multi-option hidden-toggle ${item.isHidden ? 'selected' : ''}" onclick="Components.toggleOption(this)">Hidden</div>`;
+  },
+
+  isHiddenSelected() { return document.getElementById('f-hidden')?.classList.contains('selected') || false; },
+
+  options(values, selected) {
+    return values.map((v) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${Utils.label(v)}</option>`).join('');
+  },
+
+  /** A linked record that opens when it is clicked. */
+  tag(page, id, label, badge) {
+    return `<div class="related-tag" onclick="${page}.showDetail(${id})">${Utils.escapeHtml(label)} ${Utils.badge(badge)}</div>`;
+  },
+
+  related(title, tags) {
+    return `<div class="related-section"><h4>${title} (${tags.length})</h4>
+      <div class="related-tags">${tags.join('') || '<span class="no-related">None linked</span>'}</div></div>`;
+  },
+
+  warnings(list) {
+    return (list || []).map((w) => `<div class="warning-box">${Utils.escapeHtml(w)}</div>`).join('');
+  },
+
+  /** Removes records that are linked more than once. */
+  unique(items) { return [...new Map(items.map((i) => [i.id, i])).values()]; },
+
   emptyState(msg) {
     return `<div class="table-empty">
       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -30,7 +63,7 @@ const Components = {
   multiSelect(id, items, selectedIds = [], labelKey = 'name') {
     const opts = items.map(i => {
       const sel = selectedIds.includes(i.id) ? 'selected' : '';
-      return `<div class="multi-option ${sel}" data-id="${i.id}" onclick="Components.toggleOption(this)">${Utils.escapeHtml(i[labelKey] || i.requirement || '')}</div>`;
+      return `<div class="multi-option ${sel}" data-id="${i.id}" onclick="Components.toggleOption(this)">${Utils.escapeHtml(typeof labelKey === 'function' ? labelKey(i) : i[labelKey])}</div>`;
     }).join('');
     return `<div class="multi-select" id="${id}">${opts || '<span style="color:var(--text-muted);font-size:.8rem;padding:4px;">No items available</span>'}</div>`;
   },

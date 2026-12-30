@@ -1,17 +1,9 @@
 @echo off
-SETLOCAL
-cd /d %~dp0
-echo ==========================================
-echo    Starting GRC Platform
-echo ==========================================
+rem Starts the local database and the app. Press Ctrl+C to stop the app.
+cd /d "%~dp0"
 echo.
-echo [1/2] Starting Database Engine...
-call npx prisma dev -d
+echo  Starting the database...
+call npm run db:start
 echo.
-echo [2/2] Starting Application Server...
-echo.
-echo Application will be available at: http://localhost:3000
-echo.
-timeout /t 2 /nobreak > nul
-npm run dev
+call npm run dev
 pause

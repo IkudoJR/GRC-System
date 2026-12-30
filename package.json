@@ -1,16 +1,19 @@
 {
   "name": "grc-platform",
-  "version": "1.0.0",
-  "description": "Governance, Risk, and Compliance Platform",
+  "version": "2.0.0",
+  "description": "Risk register, controls and compliance mapping with the NIST SP 800-30 risk matrix",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "node src/server.js",
     "start": "node src/server.js",
-    "all": "npx prisma dev -d && start http://localhost:3000 && npm run dev",
+    "test": "node --test",
     "seed": "node prisma/seed.js",
-    "db:migrate": "npx prisma migrate dev --name init",
-    "db:push": "npx prisma db push",
-    "db:generate": "npx prisma generate"
+    "db:start": "prisma dev --name grc --port 51240 --db-port 51241 --shadow-db-port 51242 -d",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate"
   },
   "devDependencies": {
     "prisma": "^7.8.0"
@@ -19,11 +22,17 @@
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "bcryptjs": "^3.0.2",
-    "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.6",
     "express-session": "^1.18.1",
+    "helmet": "^9.0.0",
     "pg": "^8.20.0",
     "tsx": "^4.21.0"
+  },
+  "overrides": {
+    "effect": "^3.22.1",
+    "mysql2": "^3.27.0",
+    "esbuild": "^0.28.2"
   }
 }
