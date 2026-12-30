@@ -4,7 +4,7 @@
 
 A web app that connects **assets → risks → controls → requirements**, so you can answer questions like "which ISO 27001 requirements depend on this control?" or "what is still open for our biggest risk?".
 
-It started as my final year project at the Arab Open University (2026). [Version 2](CHANGELOG.md) adds a real risk assessment method, framework mapping and stronger security.
+It started as my graduation project at the Arab Open University (2026). [Version 2](CHANGELOG.md) adds a real risk assessment method, framework mapping and stronger security.
 
 ![Dashboard with the risk matrix, the top risks and compliance by framework](docs/dashboard.png)
 

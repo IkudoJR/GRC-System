@@ -36,4 +36,4 @@
 
 ## Version 1.0
 
-The final year project: assets, risks, controls and compliance requirements with links between them, separate permissions for each user, and an archive of changes.
+The graduation project: assets, risks, controls and compliance requirements with links between them, separate permissions for each user, and an archive of changes.
